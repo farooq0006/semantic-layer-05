@@ -1,0 +1,18 @@
+version: 1.0.0
+layer: consumption
+source_view: semantic-demo-519320.semantic_demo.v_sales_enriched
+metrics:
+  total_net_revenue:
+    description: "Total sale_price excluding Cancelled and Returned orders."
+    sql_expr: "ROUND(SUM(CASE WHEN order_status NOT IN ('Cancelled', 'Returned') THEN sale_price ELSE 0 END), 2)"
+    allowed_dimensions: [product_category, product_brand, order_status]
+
+  avg_fulfillment_hours:
+    description: "Average hours from created_at to shipped_at for Shipped or Complete orders."
+    sql_expr: "ROUND(AVG(CASE WHEN order_status IN ('Shipped', 'Complete') THEN TIMESTAMP_DIFF(shipped_at, created_at, SECOND) / 3600.0 END), 2)"
+    allowed_dimensions: [product_category, product_brand, order_status]
+
+  product_profit_margin_pct:
+    description: "Gross profit margin percentage: ((sale_price - product_cost) / sale_price) * 100."
+    sql_expr: "ROUND((SUM(sale_price - product_cost) / NULLIF(SUM(sale_price), 0)) * 100, 2)"
+    allowed_dimensions: [product_category, product_brand, order_status]

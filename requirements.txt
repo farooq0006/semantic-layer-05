@@ -1,0 +1,5 @@
+fastmcp
+pyyaml
+google-cloud-bigquery
+google-genai
+gradio
