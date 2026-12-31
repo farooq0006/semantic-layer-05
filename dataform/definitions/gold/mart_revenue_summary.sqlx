@@ -1,0 +1,33 @@
+config {
+  type: "table",
+  schema: "semantic_gold",
+  name: "mart_revenue_summary",
+  description: "Executive gold mart for daily revenue, gross margin, orders, and return rates.",
+  columns: {
+    order_date: "Date of order creation.",
+    category: "Product category.",
+    brand: "Product brand.",
+    country: "Customer country.",
+    total_orders: "Distinct orders.",
+    total_items: "Count of order items.",
+    gross_revenue: "Sum of sale_price.",
+    gross_margin: "Sum of gross_margin.",
+    returned_orders: "Distinct orders with status Returned or a return ticket."
+  }
+}
+
+SELECT
+  DATE(o.created_at) AS order_date,
+  COALESCE(p.category, 'Uncategorized') AS category,
+  COALESCE(p.brand, 'Unbranded') AS brand,
+  COALESCE(u.country, 'Unknown') AS country,
+  COUNT(DISTINCT o.order_id) AS total_orders,
+  COUNT(oi.order_item_id) AS total_items,
+  ROUND(SUM(oi.sale_price), 2) AS gross_revenue,
+  ROUND(SUM(oi.gross_margin), 2) AS gross_margin,
+  COUNT(DISTINCT IF(o.status = 'Returned' OR o.has_return_ticket, o.order_id, NULL)) AS returned_orders
+FROM ${ref("fct_orders")} o
+JOIN ${ref("fct_order_items")} oi ON o.order_id = oi.order_id
+LEFT JOIN ${ref("dim_products")} p ON oi.product_id = p.product_id
+LEFT JOIN ${ref("dim_users")} u ON o.user_id = u.user_id
+GROUP BY 1, 2, 3, 4

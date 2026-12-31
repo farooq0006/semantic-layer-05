@@ -74,7 +74,7 @@ jobs:
           settings: |-
             {
               "model": {
-                "maxSessionTurns": 25
+                "maxSessionTurns": 10
               },
               "telemetry": {
                 "enabled": true,
@@ -106,8 +106,13 @@ jobs:
                 "core": [
                   "run_shell_command(cat)",
                   "run_shell_command(echo)",
+                  "run_shell_command(find)",
+                  "run_shell_command(git diff)",
+                  "run_shell_command(git log)",
+                  "run_shell_command(git show)",
                   "run_shell_command(grep)",
                   "run_shell_command(head)",
+                  "run_shell_command(ls)",
                   "run_shell_command(tail)"
                 ]
               }

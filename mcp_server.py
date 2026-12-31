@@ -1,50 +1,37 @@
-from pathlib import Path
-import yaml
 from fastmcp import FastMCP
-from google.cloud import bigquery
+from metric_tools import (
+    CATALOG,
+    list_approved_metrics as _list_approved_metrics,
+    query_governed_metric as _query_governed_metric,
+)
+from ontology_tools import list_domains_and_tables as _list_domains_and_tables
+from context_tools import get_semantic_context as _get_semantic_context
 
 mcp = FastMCP("SemanticLayerDemo")
-
-CONFIG_PATH = Path(__file__).parent / "consumption_metrics.yaml"
-with CONFIG_PATH.open("r", encoding="utf-8") as f:
-    CATALOG = yaml.safe_load(f)["metrics"]
-
-client = bigquery.Client(project="semantic-demo-519320")
 
 
 @mcp.tool()
 def list_approved_metrics() -> dict:
     """List governed metrics, business definitions, and allowed dimensions."""
-    return CATALOG
+    return _list_approved_metrics()
 
 
 @mcp.tool()
 def query_governed_metric(metric_name: str, group_by: str, limit: int = 10) -> dict:
     """Execute a governed metric grouped by an allowed dimension."""
-    if metric_name not in CATALOG:
-        raise ValueError(f"Unapproved metric: {metric_name}")
+    return _query_governed_metric(metric_name=metric_name, group_by=group_by, limit=limit)
 
-    spec = CATALOG[metric_name]
-    if group_by not in spec["allowed_dimensions"]:
-        raise ValueError(f"Dimension '{group_by}' is not allowed for {metric_name}")
 
-    safe_limit = max(1, min(int(limit), 100))
-    sql = f"""
-        SELECT
-          {group_by} AS dimension_value,
-          {spec['sql_expr']} AS metric_value
-        FROM `semantic-demo-519320.semantic_demo.v_sales_enriched`
-        GROUP BY {group_by}
-        ORDER BY metric_value DESC
-        LIMIT {safe_limit}
-    """
-    rows = [dict(row) for row in client.query(sql).result()]
-    return {
-        "metric": metric_name,
-        "definition": spec["description"],
-        "group_by": group_by,
-        "rows": rows,
-    }
+@mcp.tool()
+def list_domains_and_tables() -> dict:
+    """List governed domains, source tables, grain, and ownership from ontology.yaml."""
+    return _list_domains_and_tables()
+
+
+@mcp.tool()
+def get_semantic_context() -> dict:
+    """Return active warehouse target, contract paths, and medallion layer metadata."""
+    return _get_semantic_context()
 
 
 if __name__ == "__main__":

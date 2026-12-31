@@ -1,0 +1,26 @@
+config {
+  type: "table",
+  schema: "semantic_silver",
+  name: "dim_users",
+  description: "Cleaned and deduplicated customer dimension table.",
+  columns: {
+    user_id: "Primary key for customer.",
+    first_name: "Customer first name.",
+    last_name: "Customer last name.",
+    email: "Customer email.",
+    age: "Customer age.",
+    gender: "Customer gender.",
+    country: "Customer country."
+  }
+}
+
+SELECT
+  id AS user_id,
+  first_name,
+  last_name,
+  email,
+  age,
+  gender,
+  country
+FROM ${ref("stg_users")}
+QUALIFY ROW_NUMBER() OVER (PARTITION BY id ORDER BY email) = 1

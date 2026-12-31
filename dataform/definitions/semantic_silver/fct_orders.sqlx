@@ -1,0 +1,37 @@
+config {
+  type: "table",
+  schema: "semantic_silver",
+  name: "fct_orders",
+  description: "Order header fact enriched with return ticket presence.",
+  columns: {
+    order_id: "Primary key for order.",
+    user_id: "Foreign key to dim_users.",
+    status: "Order status.",
+    created_at: "Order creation timestamp.",
+    shipped_at: "Shipment timestamp.",
+    delivered_at: "Delivery timestamp.",
+    returned_at: "Return timestamp.",
+    has_return_ticket: "True if an unstructured return ticket exists for this order.",
+    return_ticket_feedback: "Latest customer return narrative if available."
+  }
+}
+
+WITH tickets AS (
+  SELECT
+    order_id,
+    ARRAY_AGG(customer_feedback_text ORDER BY ticket_created_at DESC LIMIT 1)[SAFE_OFFSET(0)] AS return_ticket_feedback
+  FROM ${ref("raw_return_tickets")}
+  GROUP BY order_id
+)
+SELECT
+  o.order_id,
+  o.user_id,
+  o.status,
+  o.created_at,
+  o.shipped_at,
+  o.delivered_at,
+  o.returned_at,
+  t.order_id IS NOT NULL AS has_return_ticket,
+  t.return_ticket_feedback
+FROM ${ref("stg_orders")} o
+LEFT JOIN tickets t ON o.order_id = t.order_id

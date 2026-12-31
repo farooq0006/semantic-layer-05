@@ -1,0 +1,23 @@
+config {
+  type: "table",
+  schema: "semantic_silver",
+  name: "fct_web_events",
+  description: "Cleaned web and clickstream telemetry events.",
+  columns: {
+    event_id: "Primary key for event.",
+    user_id: "Foreign key to dim_users (nullable for anonymous).",
+    session_id: "Web session identifier.",
+    event_type: "Event type (home, department, product, cart, purchase).",
+    created_at: "Event timestamp.",
+    uri: "Request URI."
+  }
+}
+
+SELECT
+  id AS event_id,
+  user_id,
+  session_id,
+  event_type,
+  created_at,
+  uri
+FROM ${ref("stg_events")}
