@@ -1,24 +1,47 @@
-# 5-Layer Semantic Layer Demo (BigQuery + FastMCP + Gemini)
+# Governed Semantic Layer (`semantic-layer-05`)
 
-A lightweight, vendor-agnostic reference implementation of an AI-ready semantic layer. Business metrics are defined in version-controlled YAML (`consumption_metrics.yaml`) and exposed through allowlisted **FastMCP** tools backed by **BigQuery**, preventing an LLM from writing raw SQL or hallucinating metric definitions.
+A vendor-agnostic, governed semantic layer built on **BigQuery** and **Dataform** (Medallion architecture), exposed to AI agents through a modular **FastMCP** control plane with Git-versioned contracts and immutable audit logging.
 
-## Architecture
-- **Data / Enrichment Layer:** BigQuery table `semantic_demo.v_sales_enriched`
-- **Consumption / Semantic Layer:** `consumption_metrics.yaml` (`total_net_revenue`, `avg_fulfillment_hours`, `product_profit_margin_pct`)
-- **Tool Control Plane:** `mcp_server.py` (enforces metric and dimension allowlists)
-- **Agent Layer:** `test_agent.py` (Gemini 3.5 Flash-Lite calling governed MCP tools)
-- **UI Layer:** `app.py` (Gradio web interface on port `8080`)
+## Architecture Overview
 
-## Sample Verified Output
-| Category | Brand | Total Net Revenue | Profit Margin (%) |
-| :--- | :--- | :--- | :--- |
-| **Footwear** | BrandB | $200.00 | 38.57% |
-| **Apparel** | BrandA | $120.00 | 38.10% |
+1. **Governance Contracts (Git):** Business entities, joins, and approved metrics are defined in `ontology.yaml` and `consumption_metrics.yaml`. Every push and pull request to `main` validates YAML syntax and compiles the Dataform SQLX graph via `.github/workflows/ci.yml`.
+2. **Medallion Pipeline (Dataform):**
+   - `semantic_bronze`: Source declarations, staging views (`stg_orders`, `stg_order_items`, `stg_products`, `stg_users`, `stg_events`), and `raw_return_tickets`.
+   - `semantic_silver`: Conformed dimensions (`dim_users`, `dim_products`) and fact tables (`fct_orders`, `fct_order_items`, `fct_web_events`).
+   - `semantic_gold`: Business marts (`mart_revenue_summary`, `mart_customer_funnel`) and the persistent audit sink (`agent_audit_log`, managed via `type: "operations"` with `CREATE TABLE IF NOT EXISTS`).
+3. **FastMCP Control Plane:** Modular Python tools enforce deterministic metric lookups before LLM responses:
+   - `config.py`: Environment and warehouse target configuration
+   - `ontology_tools.py`: Domain, table, and lineage discovery
+   - `context_tools.py`: Semantic context and audit sink metadata
+   - `metric_tools.py`: Approved metric definitions and governed BigQuery execution
+   - `audit_logger.py`: Free-tier compatible BigQuery batch load logger (`load_table_from_json`) with local `.audit_fallback.jsonl` fallback
+4. **Cross-Cloud Portability:** See [`docs/cross-cloud-architecture.md`](docs/cross-cloud-architecture.md) for mapping this pattern across BigQuery, Snowflake, Databricks, and Fabric.
 
-## Quick Start
-1. Copy `.env.example` to `.env` and add your Gemini API key.
-2. Activate the virtual environment and install dependencies: `python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt`
-3. Load `.env` and run: `set -a && source .env && set +a && python3 test_agent.py` (or `python3 app.py`)
+## Quickstart
 
-## Architecture & Diagrams
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the **Enterprise Technical Architecture**, **Governance Decision Flow**, and **Production Scale-Out Blueprint** Mermaid diagrams.
+### 1. Authenticate & Materialize Dataform Models
+```bash
+cd dataform
+npx --yes @dataform/cli@3.4.0 init-creds   # location: US, auth: ADC, project: <YOUR_PROJECT_ID>
+npx --yes @dataform/cli@3.4.0 compile
+npx --yes @dataform/cli@3.4.0 run
+```
+*(Keep `.df-credentials.json` out of version control; it is already listed in `.gitignore`.)*
+
+### 2. Run the End-to-End Agent Demo
+```bash
+cd ..
+source .venv/bin/activate
+export GEMINI_API_KEY="YOUR_API_KEY"
+python3 test_agent.py
+```
+
+### 3. Verify Audit Logs in BigQuery
+```bash
+bq query --use_legacy_sql=false '
+SELECT event_timestamp, tool_name, status, latency_ms
+FROM `semantic-demo-519320.semantic_gold.agent_audit_log`
+ORDER BY event_timestamp DESC
+LIMIT 10
+'
+```
