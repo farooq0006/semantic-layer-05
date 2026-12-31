@@ -10,10 +10,8 @@ def run_demo(prompt: str) -> str:
         raise RuntimeError("GEMINI_API_KEY is not set in the environment.")
 
     client = genai.Client(api_key=api_key)
-
-    response = client.models.generate_content(
+    chat = client.chats.create(
         model="gemini-3.5-flash-lite",
-        contents=prompt,
         config=types.GenerateContentConfig(
             system_instruction=(
                 "You are an analytics assistant. Always call list_approved_metrics first, "
@@ -24,6 +22,7 @@ def run_demo(prompt: str) -> str:
             temperature=0,
         ),
     )
+    response = chat.send_message(prompt)
     return response.text
 
 

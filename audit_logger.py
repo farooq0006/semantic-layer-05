@@ -3,6 +3,17 @@ import json
 import uuid
 import config
 
+_bq_client = None
+
+
+def _get_bq_client():
+    global _bq_client
+    if _bq_client is None:
+        from google.cloud import bigquery
+
+        _bq_client = bigquery.Client(project=config.GCP_PROJECT_ID)
+    return _bq_client
+
 
 def log_tool_call(
     tool_name: str,
@@ -31,16 +42,15 @@ def log_tool_call(
         try:
             from google.cloud import bigquery
 
-            bq_client = bigquery.Client(project=config.GCP_PROJECT_ID)
+            bq_client = _get_bq_client()
             job_config = bigquery.LoadJobConfig(
                 write_disposition=bigquery.WriteDisposition.WRITE_APPEND,
             )
-            job = bq_client.load_table_from_json(
+            bq_client.load_table_from_json(
                 [record],
                 config.BQ_AUDIT_TABLE,
                 job_config=job_config,
             )
-            job.result()
             return {"logged_to": config.BQ_AUDIT_TABLE, "event_id": record["event_id"]}
         except Exception:
             pass  # Fall back cleanly when running offline or before table creation
