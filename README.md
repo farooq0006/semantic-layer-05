@@ -1,5 +1,10 @@
 # Governed Semantic Layer (`semantic-layer-05`)
 
+<p align="center">
+  <img src="docs/images/semantic-agent-architecture.gif" alt="Semantic Layer Architecture" width="100%" />
+</p>
+
+
 [![CI Contract Validation](https://github.com/farooq0006/semantic-layer-05/actions/workflows/ci.yml/badge.svg)](https://github.com/farooq0006/semantic-layer-05/actions/workflows/ci.yml)
 ![BigQuery](https://img.shields.io/badge/Warehouse-Google%20BigQuery-4285F4?logo=google-cloud&logoColor=white)
 ![Dataform](https://img.shields.io/badge/Transformation-Dataform-34A853?logo=google-cloud&logoColor=white)
