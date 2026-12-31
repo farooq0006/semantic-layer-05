@@ -125,12 +125,14 @@ jobs:
           prompt: '/gemini-invoke'
 
       - name: 'Post Gemini response to Issue/PR'
-        if: always() && steps.run_gemini.outputs.gemini_response != ''
+        if: always()
         env:
           GH_TOKEN: ${{ github.token }}
           RESPONSE: ${{ steps.run_gemini.outputs.gemini_response }}
           ISSUE_NUMBER: ${{ github.event.issue.number || github.event.pull_request.number }}
         run: |
           if [ -n "$ISSUE_NUMBER" ]; then
-            gh issue comment "$ISSUE_NUMBER" --body "$RESPONSE"
+            echo "ISSUE_NUMBER=$ISSUE_NUMBER"
+          echo "RESPONSE_LEN=${#RESPONSE}"
+          if [ -n "$RESPONSE" ]; then gh issue comment "$ISSUE_NUMBER" --body "$RESPONSE"; else echo "No gemini_response output"; fi
           fi
