@@ -1,36 +1,41 @@
 name: Validate Contracts & SQL
 
 on:
+  push:
+    branches: [main]
   pull_request:
     branches: [main]
-  push:
-    branches: [main, "feat/**"]
 
 jobs:
   validate:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-      - uses: actions/setup-python@v5
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
-
-      - name: Install validators
-        run: pip install pyyaml sqlfluff
+          python-version: "3.12"
 
       - name: Validate YAML contracts
         run: |
-          python3 -c '
-          import yaml, sys
-          for path in ["ontology.yaml", "consumption_metrics.yaml"]:
-              with open(path) as f:
-                  data = yaml.safe_load(f)
-              assert data is not None, f"{path} is empty"
-              print(f"OK: {path}")
-          '
+          python -m pip install --upgrade pip pyyaml
+          python -c "
+          import yaml
+          from pathlib import Path
+          for p in Path('.').rglob('*.yaml'):
+              if '.venv' in p.parts or 'node_modules' in p.parts:
+                  continue
+              yaml.safe_load(p.read_text(encoding='utf-8'))
+              print('OK:', p)
+          "
 
-      - name: Check SQL/SQLX files exist
-        run: |
-          find . -name "*.sqlx" -o -name "*.sql" | sort
-          echo "SQL/SQLX discovery complete."
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Compile Dataform SQLX
+        working-directory: dataform
+        run: npx --yes @dataform/cli@3.4.0 compile
