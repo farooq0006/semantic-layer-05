@@ -139,6 +139,9 @@ semantic-layer-05/
 
 ---
 
+
+> Live Q&A transcript & matching audit log: [`docs/demo-output.md`](docs/demo-output.md)
+
 ## Quickstart
 
 ### 1. Materialize Dataform Models
