@@ -80,9 +80,8 @@ def test_query_governed_metric_rejects_unapproved_metric_before_bq():
     import metric_tools
 
     with patch.object(metric_tools, "_get_bq_client") as mock_bq:
-        result = metric_tools.query_governed_metric("unapproved_metric", "category")
-        assert isinstance(result, dict)
-        assert "error" in result or "not approved" in str(result).lower()
+        with pytest.raises(ValueError, match="Unapproved metric"):
+            metric_tools.query_governed_metric("unapproved_metric", "category")
         mock_bq.assert_not_called()
 
 
@@ -91,7 +90,6 @@ def test_query_governed_metric_rejects_unapproved_dimension_before_bq():
     import metric_tools
 
     with patch.object(metric_tools, "_get_bq_client") as mock_bq:
-        result = metric_tools.query_governed_metric("total_gross_revenue", "unapproved_dim")
-        assert isinstance(result, dict)
-        assert "error" in result or "not allowed" in str(result).lower() or "not approved" in str(result).lower()
+        with pytest.raises(ValueError, match="not allowed"):
+            metric_tools.query_governed_metric("total_gross_revenue", "unapproved_dim")
         mock_bq.assert_not_called()
