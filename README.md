@@ -24,6 +24,23 @@
 
 ---
 
+### Architecture Walkthrough (Steps 1–8)
+
+| Step | Component | Details & Key Files |
+| :--- | :--- | :--- |
+| **1** | **ERP / CRM Tables** | Structured & semi-structured e-commerce source tables from `bigquery-public-data.thelook_ecommerce` (`orders`, `order_items`, `users`, `products`, `events`). |
+| **2** | **Support Tickets** | Raw customer return ticket records (`raw_return_tickets`) feeding into the conformed pipeline layer. |
+| **3** | **Lane 1 — Dataform Bronze (Staging Views)** | Standardizes raw source schemas and data types in `semantic_bronze` (`stg_orders`, `stg_order_items`, `stg_products`, `stg_users`, `stg_events`). |
+| **4** | **Lane 2 — Dataform Silver (Conformed Layer)** | Builds conformed dimensions and facts in `semantic_silver` (`dim_users`, `dim_products`, `fct_orders`, `fct_order_items`, `fct_web_events`). |
+| **5** | **Lane 3 — Dataform Gold (Serving & Audit)** | Pre-aggregates serving marts (`mart_revenue_summary` for daily revenue/margin/orders/returns, `mart_customer_funnel`) and manages the persistent `agent_audit_log` (`type: "operations"`, `CREATE TABLE IF NOT EXISTS`). |
+| **6a** | **Lane 4 — FastMCP Server** | Control plane entrypoint and environment-driven warehouse configuration (`mcp_server.py`, `config.py`). |
+| **6b** | **Semantic Tools** | Exposes domain/lineage discovery (`ontology_tools.py`), semantic context (`context_tools.py`), and allow-listed metric SQL execution (`metric_tools.py`). |
+| **6c** | **Audit Logger** | Non-blocking batch loader (`audit_logger.py`) that writes `WRITE_APPEND` records to `agent_audit_log`, falling back to `.audit_fallback.jsonl` if BigQuery is unavailable. |
+| **7** | **Lane 5 — Gemini Agent** | End-to-end AI consumption layer (`test_agent.py`) running `gemini-3.5-flash-lite` via `chat.send_message()` with Automatic Function Calling (AFC). |
+| **8** | **GitHub Actions CI/CD** | Contract-as-code governance validating `ontology.yaml` and `consumption_metrics.yaml` (PyYAML) and compiling Dataform SQLX on Node.js 24 via `.github/workflows/ci.yml`. |
+
+---
+
 ## Why Governed Semantics? (BI to AI)
 
 Letting LLMs write raw text-to-SQL directly against warehouse tables creates three enterprise risks:
