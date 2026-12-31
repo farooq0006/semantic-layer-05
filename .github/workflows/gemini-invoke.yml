@@ -128,11 +128,19 @@ jobs:
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
-          RESPONSE: ${{ steps.run_gemini.outputs.gemini_response }}
           ISSUE_NUMBER: ${{ github.event.issue.number || github.event.pull_request.number }}
         run: |
-          if [ -n "$ISSUE_NUMBER" ]; then
-            echo "ISSUE_NUMBER=$ISSUE_NUMBER"
-          echo "RESPONSE_LEN=${#RESPONSE}"
-          if [ -n "$RESPONSE" ]; then gh issue comment "$ISSUE_NUMBER" --body "$RESPONSE"; else echo "No gemini_response output"; fi
+          if [ -z "$ISSUE_NUMBER" ]; then
+            echo "No issue/PR number found; skipping comment."
+            exit 0
+          fi
+          if [ ! -f gemini-artifacts/stdout.log ]; then
+            echo "gemini-artifacts/stdout.log not found."
+            exit 0
+          fi
+          RESPONSE=$(jq -r '.response // ""' gemini-artifacts/stdout.log 2>/dev/null || cat gemini-artifacts/stdout.log)
+          if [ -n "$RESPONSE" ]; then
+            gh issue comment "$ISSUE_NUMBER" --body "$RESPONSE"
+          else
+            echo "Response was empty; skipping comment."
           fi
