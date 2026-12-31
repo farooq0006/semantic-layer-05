@@ -1,0 +1,25 @@
+config {
+  type: "table",
+  schema: "semantic_gold",
+  name: "mart_customer_funnel",
+  description: "Gold mart combining clickstream session events by customer and date.",
+  columns: {
+    event_date: "Date of web event.",
+    country: "Customer country (Unknown for anonymous).",
+    event_type: "Web event type.",
+    total_events: "Total event count.",
+    unique_sessions: "Distinct sessions.",
+    unique_users: "Distinct identified users."
+  }
+}
+
+SELECT
+  DATE(e.created_at) AS event_date,
+  COALESCE(u.country, 'Unknown') AS country,
+  e.event_type,
+  COUNT(*) AS total_events,
+  COUNT(DISTINCT e.session_id) AS unique_sessions,
+  COUNT(DISTINCT e.user_id) AS unique_users
+FROM ${ref("fct_web_events")} e
+LEFT JOIN ${ref("dim_users")} u ON e.user_id = u.user_id
+GROUP BY 1, 2, 3

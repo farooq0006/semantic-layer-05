@@ -1,0 +1,179 @@
+version: 1.0.0
+domain: semantic_layer_ontology
+description: "Multi-source enterprise data ontology defining structured ERP, CRM/Catalog, semi-structured Web/Clickstream Telemetry, and unstructured Return Tickets."
+
+sources:
+  erp_order_core:
+    description: "Structured ERP and transactional order core from The Look E-Commerce."
+    owner: "ERP Engineering Team"
+    tables:
+      - name: orders
+        source_ref: "bigquery-public-data.thelook_ecommerce.orders"
+        grain: order_id
+        description: "Transaction header containing order status, creation, shipping, and delivery timestamps."
+        columns:
+          - name: order_id
+            type: INTEGER
+            description: "Primary key for order."
+          - name: user_id
+            type: INTEGER
+            description: "Foreign key to user."
+          - name: status
+            type: STRING
+            description: "Order status (Processing, Shipped, Complete, Cancelled, Returned)."
+          - name: created_at
+            type: TIMESTAMP
+            description: "Timestamp when order was placed."
+          - name: shipped_at
+            type: TIMESTAMP
+            description: "Timestamp when order was shipped."
+          - name: delivered_at
+            type: TIMESTAMP
+            description: "Timestamp when order was delivered."
+          - name: returned_at
+            type: TIMESTAMP
+            description: "Timestamp when order was returned."
+
+      - name: order_items
+        source_ref: "bigquery-public-data.thelook_ecommerce.order_items"
+        grain: id
+        description: "Line-item transactional details for each order referencing products and inventory."
+        columns:
+          - name: id
+            type: INTEGER
+            description: "Primary key for order item."
+          - name: order_id
+            type: INTEGER
+            description: "Foreign key to orders."
+          - name: product_id
+            type: INTEGER
+            description: "Foreign key to products."
+          - name: inventory_item_id
+            type: INTEGER
+            description: "Foreign key to inventory items."
+          - name: status
+            type: STRING
+            description: "Item status."
+          - name: sale_price
+            type: FLOAT
+            description: "Sale price of the item."
+
+  crm_customer_catalog:
+    description: "CRM customer demographics and product catalog master data."
+    owner: "Customer & Catalog Analytics Team"
+    tables:
+      - name: users
+        source_ref: "bigquery-public-data.thelook_ecommerce.users"
+        grain: id
+        description: "Customer profile master table."
+        columns:
+          - name: id
+            type: INTEGER
+            description: "Primary key for user."
+          - name: first_name
+            type: STRING
+            description: "Customer first name."
+          - name: last_name
+            type: STRING
+            description: "Customer last name."
+          - name: email
+            type: STRING
+            description: "Customer email address."
+          - name: age
+            type: INTEGER
+            description: "Customer age."
+          - name: gender
+            type: STRING
+            description: "Customer gender."
+          - name: country
+            type: STRING
+            description: "Customer country."
+
+      - name: products
+        source_ref: "bigquery-public-data.thelook_ecommerce.products"
+        grain: id
+        description: "Product catalog master table."
+        columns:
+          - name: id
+            type: INTEGER
+            description: "Primary key for product."
+          - name: cost
+            type: FLOAT
+            description: "Wholesale cost of the product."
+          - name: category
+            type: STRING
+            description: "Product category (e.g. Footwear, Apparel)."
+          - name: name
+            type: STRING
+            description: "Product name."
+          - name: brand
+            type: STRING
+            description: "Product brand."
+          - name: retail_price
+            type: FLOAT
+            description: "Retail price of the product."
+
+      - name: inventory_items
+        source_ref: "bigquery-public-data.thelook_ecommerce.inventory_items"
+        grain: id
+        description: "Physical inventory item master and cost tracking."
+        columns:
+          - name: id
+            type: INTEGER
+            description: "Primary key for inventory item."
+          - name: product_id
+            type: INTEGER
+            description: "Foreign key to product."
+          - name: cost
+            type: FLOAT
+            description: "Acquisition cost."
+
+  web_clickstream_telemetry:
+    description: "Semi-structured web event logs and clickstream telemetry."
+    owner: "Digital Growth & Analytics Team"
+    tables:
+      - name: events
+        source_ref: "bigquery-public-data.thelook_ecommerce.events"
+        grain: id
+        description: "Web user session event stream (page view, cart, purchase, cancel)."
+        columns:
+          - name: id
+            type: INTEGER
+            description: "Primary key for event."
+          - name: user_id
+            type: INTEGER
+            description: "Foreign key to user (nullable for anonymous)."
+          - name: session_id
+            type: STRING
+            description: "Unique web session identifier."
+          - name: event_type
+            type: STRING
+            description: "Type of web event (home, department, product, cart, purchase)."
+          - name: created_at
+            type: TIMESTAMP
+            description: "Timestamp of event occurrence."
+          - name: uri
+            type: STRING
+            description: "Request URI."
+
+  unstructured_return_tickets:
+    description: "Unstructured customer support return tickets and feedback notes."
+    owner: "Customer Support & QA Team"
+    tables:
+      - name: raw_return_tickets
+        source_ref: "semantic_bronze.raw_return_tickets"
+        grain: ticket_id
+        description: "Unstructured customer service notes and return reason narratives."
+        columns:
+          - name: ticket_id
+            type: STRING
+            description: "Unique return support ticket ID."
+          - name: order_id
+            type: INTEGER
+            description: "Associated order ID."
+          - name: customer_feedback_text
+            type: STRING
+            description: "Unstructured verbatim customer return reason text."
+          - name: ticket_created_at
+            type: TIMESTAMP
+            description: "Support ticket timestamp."

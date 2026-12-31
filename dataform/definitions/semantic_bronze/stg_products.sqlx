@@ -1,0 +1,15 @@
+config {
+  type: "view",
+  schema: "semantic_bronze",
+  name: "stg_products",
+  description: "Staging view for product catalog."
+}
+
+SELECT
+  CAST(id AS INT64) AS id,
+  CAST(cost AS FLOAT64) AS cost,
+  COALESCE(category, 'Uncategorized') AS category,
+  CAST(name AS STRING) AS name,
+  COALESCE(brand, 'Unbranded') AS brand,
+  CAST(retail_price AS FLOAT64) AS retail_price
+FROM ${ref("products")}

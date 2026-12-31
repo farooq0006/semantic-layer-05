@@ -1,0 +1,36 @@
+name: Validate Contracts & SQL
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main, "feat/**"]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install validators
+        run: pip install pyyaml sqlfluff
+
+      - name: Validate YAML contracts
+        run: |
+          python3 -c '
+          import yaml, sys
+          for path in ["ontology.yaml", "consumption_metrics.yaml"]:
+              with open(path) as f:
+                  data = yaml.safe_load(f)
+              assert data is not None, f"{path} is empty"
+              print(f"OK: {path}")
+          '
+
+      - name: Check SQL/SQLX files exist
+        run: |
+          find . -name "*.sqlx" -o -name "*.sql" | sort
+          echo "SQL/SQLX discovery complete."

@@ -1,0 +1,4 @@
+defaultProject: semantic-demo-519320
+defaultDataset: semantic_gold
+defaultLocation: US
+dataformCoreVersion: 3.4.0

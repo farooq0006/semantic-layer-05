@@ -1,0 +1,24 @@
+config {
+  type: "table",
+  schema: "semantic_silver",
+  name: "dim_products",
+  description: "Cleaned and deduplicated product catalog dimension.",
+  columns: {
+    product_id: "Primary key for product.",
+    name: "Product name.",
+    category: "Product category.",
+    brand: "Product brand.",
+    cost: "Wholesale unit cost.",
+    retail_price: "Standard retail price."
+  }
+}
+
+SELECT
+  id AS product_id,
+  name,
+  category,
+  brand,
+  cost,
+  retail_price
+FROM ${ref("stg_products")}
+QUALIFY ROW_NUMBER() OVER (PARTITION BY id ORDER BY name) = 1

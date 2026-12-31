@@ -1,0 +1,15 @@
+config {
+  type: "view",
+  schema: "semantic_bronze",
+  name: "stg_events",
+  description: "Staging view for web events and clickstream telemetry."
+}
+
+SELECT
+  CAST(id AS INT64) AS id,
+  CAST(user_id AS INT64) AS user_id,
+  CAST(session_id AS STRING) AS session_id,
+  COALESCE(event_type, 'unknown') AS event_type,
+  created_at,
+  CAST(uri AS STRING) AS uri
+FROM ${ref("events")}

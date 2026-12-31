@@ -1,0 +1,16 @@
+config {
+  type: "view",
+  schema: "semantic_bronze",
+  name: "stg_users",
+  description: "Staging view for users / customers."
+}
+
+SELECT
+  CAST(id AS INT64) AS id,
+  CAST(first_name AS STRING) AS first_name,
+  CAST(last_name AS STRING) AS last_name,
+  CAST(email AS STRING) AS email,
+  CAST(age AS INT64) AS age,
+  COALESCE(gender, 'Unknown') AS gender,
+  CAST(country AS STRING) AS country
+FROM ${ref("users")}

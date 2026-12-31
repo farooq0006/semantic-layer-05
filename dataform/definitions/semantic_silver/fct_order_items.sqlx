@@ -1,0 +1,28 @@
+config {
+  type: "table",
+  schema: "semantic_silver",
+  name: "fct_order_items",
+  description: "Line-item sales fact joined with product cost for margin analysis.",
+  columns: {
+    order_item_id: "Primary key for order item.",
+    order_id: "Foreign key to fct_orders.",
+    product_id: "Foreign key to dim_products.",
+    inventory_item_id: "Foreign key to inventory_items.",
+    status: "Line item status.",
+    sale_price: "Actual sale price.",
+    product_cost: "Wholesale unit cost.",
+    gross_margin: "sale_price minus product_cost."
+  }
+}
+
+SELECT
+  oi.id AS order_item_id,
+  oi.order_id,
+  oi.product_id,
+  oi.inventory_item_id,
+  oi.status,
+  oi.sale_price,
+  p.cost AS product_cost,
+  oi.sale_price - p.cost AS gross_margin
+FROM ${ref("stg_order_items")} oi
+LEFT JOIN ${ref("dim_products")} p ON oi.product_id = p.product_id

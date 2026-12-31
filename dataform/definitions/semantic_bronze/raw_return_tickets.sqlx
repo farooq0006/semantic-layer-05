@@ -1,0 +1,23 @@
+config {
+  type: "table",
+  schema: "semantic_bronze",
+  name: "raw_return_tickets",
+  description: "Raw landing table for unstructured customer support return tickets and feedback narratives.",
+  columns: {
+    ticket_id: "Unique identifier for the support ticket.",
+    order_id: "Associated order ID.",
+    customer_feedback_text: "Unstructured verbatim text of customer feedback/return reason.",
+    ticket_created_at: "Timestamp when ticket was opened."
+  }
+}
+
+SELECT
+  CAST(ticket_id AS STRING) AS ticket_id,
+  CAST(order_id AS INT64) AS order_id,
+  CAST(customer_feedback_text AS STRING) AS customer_feedback_text,
+  CAST(ticket_created_at AS TIMESTAMP) AS ticket_created_at
+FROM (
+  SELECT 'TKT-1001' AS ticket_id, 12345 AS order_id, 'Item was too small and stitching frayed on the left sleeve.' AS customer_feedback_text, CURRENT_TIMESTAMP() AS ticket_created_at UNION ALL
+  SELECT 'TKT-1002' AS ticket_id, 12346 AS order_id, 'Wrong color delivered, ordered blue but received black.' AS customer_feedback_text, CURRENT_TIMESTAMP() AS ticket_created_at UNION ALL
+  SELECT 'TKT-1003' AS ticket_id, 12347 AS order_id, 'Arrived late after event, packaging damaged.' AS customer_feedback_text, CURRENT_TIMESTAMP() AS ticket_created_at
+)
