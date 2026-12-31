@@ -3,3 +3,6 @@
 __pycache__/
 *.pyc
 .gradio/
+
+.gemini/
+gha-creds-*.json
