@@ -7,3 +7,4 @@ __pycache__/
 .gemini/
 gha-creds-*.json
 .audit_fallback.jsonl
+.df-credentials.json

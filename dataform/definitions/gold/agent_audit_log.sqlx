@@ -1,35 +1,22 @@
 config {
-  type: "table",
+  type: "operations",
+  hasOutput: true,
   schema: "semantic_gold",
   name: "agent_audit_log",
-  description: "Immutable observability log for FastMCP tool calls, latency, tokens, and estimated cost.",
-  bigquery: {
-    partitionBy: "DATE(event_timestamp)",
-    clusterBy: ["tool_name", "status"]
-  },
-  columns: {
-    event_id: "Unique UUID for the tool invocation.",
-    event_timestamp: "UTC timestamp of invocation.",
-    tool_name: "Name of the FastMCP tool invoked.",
-    request_payload: "JSON-serialized input parameters.",
-    status: "Execution status (SUCCESS or ERROR).",
-    latency_ms: "Tool execution latency in milliseconds.",
-    prompt_tokens: "Input token count if applicable.",
-    completion_tokens: "Output token count if applicable.",
-    estimated_cost_usd: "Estimated LLM/query cost in USD.",
-    error_message: "Error details if status is ERROR."
-  }
+  description: "Immutable observability log for FastMCP tool calls, latency, tokens, and estimated cost."
 }
 
-SELECT
-  CAST(NULL AS STRING) AS event_id,
-  CAST(NULL AS TIMESTAMP) AS event_timestamp,
-  CAST(NULL AS STRING) AS tool_name,
-  CAST(NULL AS STRING) AS request_payload,
-  CAST(NULL AS STRING) AS status,
-  CAST(NULL AS INT64) AS latency_ms,
-  CAST(NULL AS INT64) AS prompt_tokens,
-  CAST(NULL AS INT64) AS completion_tokens,
-  CAST(NULL AS FLOAT64) AS estimated_cost_usd,
-  CAST(NULL AS STRING) AS error_message
-LIMIT 0
+CREATE TABLE IF NOT EXISTS ${self()} (
+  event_id STRING,
+  event_timestamp TIMESTAMP,
+  tool_name STRING,
+  request_payload STRING,
+  status STRING,
+  latency_ms INT64,
+  prompt_tokens INT64,
+  completion_tokens INT64,
+  estimated_cost_usd FLOAT64,
+  error_message STRING
+)
+PARTITION BY DATE(event_timestamp)
+CLUSTER BY tool_name, status

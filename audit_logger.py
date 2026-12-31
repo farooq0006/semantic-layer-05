@@ -32,9 +32,16 @@ def log_tool_call(
             from google.cloud import bigquery
 
             bq_client = bigquery.Client(project=config.GCP_PROJECT_ID)
-            errors = bq_client.insert_rows_json(config.BQ_AUDIT_TABLE, [record])
-            if not errors:
-                return {"logged_to": config.BQ_AUDIT_TABLE, "event_id": record["event_id"]}
+            job_config = bigquery.LoadJobConfig(
+                write_disposition=bigquery.WriteDisposition.WRITE_APPEND,
+            )
+            job = bq_client.load_table_from_json(
+                [record],
+                config.BQ_AUDIT_TABLE,
+                job_config=job_config,
+            )
+            job.result()
+            return {"logged_to": config.BQ_AUDIT_TABLE, "event_id": record["event_id"]}
         except Exception:
             pass  # Fall back cleanly when running offline or before table creation
 
