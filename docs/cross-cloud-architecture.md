@@ -1,17 +1,20 @@
-## Cross-Cloud Portability & Target Architecture
+# Cross-Cloud Architecture Mapping
 
 ![Cross-Cloud Governed Semantic Layer Architecture](images/cross-cloud-architecture.png)
 
-A core design principle of `semantic-layer-05` is **decoupling business semantics and agent governance from warehouse execution**. Rather than embedding SQL dialects or warehouse credentials inside prompts or agent code, the FastMCP control plane reads the `WAREHOUSE_TARGET` environment variable and routes approved metric requests to the configured cloud backend.
+The Git contracts (`ontology.yaml`, `consumption_metrics.yaml`) and the FastMCP control plane (`mcp_server.py`, `metric_tools.py`, `ontology_tools.py`, `context_tools.py`, `audit_logger.py`) stay cloud-agnostic. Switch environments by setting `WAREHOUSE_TARGET` (`bigquery`, `snowflake`, or `aws`).
 
-### Target Backend Matrix (`WAREHOUSE_TARGET`)
+---
 
-| Architectural Layer | Google Cloud / BigQuery *(Active Demo)* | Snowflake | AWS |
+## Target Backend Matrix (`WAREHOUSE_TARGET`)
+
+| Layer | Google Cloud / BigQuery *(Active Demo)* | Snowflake | AWS |
 | :--- | :--- | :--- | :--- |
+| **Git Contracts** | `ontology.yaml`, `consumption_metrics.yaml` | `ontology.yaml`, `consumption_metrics.yaml` | `ontology.yaml`, `consumption_metrics.yaml` |
 | **Medallion Transforms** | Dataform SQLX (`dataform/definitions/`) | Dynamic Tables / dbt SQL | S3 + Glue / Iceberg SQL |
 | **Gold Consumption** | `semantic_gold` views/tables (`mart_revenue_summary`) | `SEMANTIC_GOLD` Semantic Views | Athena over Iceberg tables |
 | **Observability Sink** | `semantic_gold.agent_audit_log` | `SEMANTIC_GOLD.AGENT_AUDIT_LOG` | `semantic_gold.agent_audit_log` (Iceberg) |
-| **Offline Fallback** | `.audit_fallback.jsonl` | `.audit_fallback.jsonl` | `.audit_fallback.jsonl` |
+| **Local Fallback** | `.audit_fallback.jsonl` | `.audit_fallback.jsonl` | `.audit_fallback.jsonl` |
 
 ---
 
