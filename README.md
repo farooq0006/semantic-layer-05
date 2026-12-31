@@ -1,7 +1,7 @@
 # Governed Semantic Layer (`semantic-layer-05`)
 
 <p align="center">
-  <img src="docs/images/semantic-architect.png" alt="Semantic Layer Architecture" width="100%" />
+  <img src="docs/images/Semantic%20Architect.png" alt="Semantic Layer Architecture" width="100%" />
 </p>
 
 
