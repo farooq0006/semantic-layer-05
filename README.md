@@ -20,7 +20,7 @@
   <img src="docs/images/semantic-architect.png" alt="Governed Semantic Layer Architecture" width="100%" />
 </p>
 
-> Deep dive: [`docs/architecture.md`](docs/architecture.md) for the interactive Mermaid diagram · [`docs/adr/`](docs/adr/) for Architecture Decision Records.
+> Deep dive: [`docs/architecture.md`](docs/architecture.md) (BigQuery/Dataform Mermaid & layers) · [`docs/cross-cloud-architecture.md`](docs/cross-cloud-architecture.md) (Snowflake & AWS portability) · [`docs/adr/`](docs/adr/) (Architecture Decision Records)
 
 ---
 
