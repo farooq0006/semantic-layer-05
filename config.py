@@ -14,7 +14,7 @@ BQ_AUDIT_TABLE = os.getenv(
 # Keeps existing v_sales_enriched working until you cut over to semantic_gold
 SOURCE_TABLE = os.getenv(
     "SEMANTIC_SOURCE_TABLE",
-    f"{GCP_PROJECT_ID}.semantic_demo.v_sales_enriched",
+    f"{GCP_PROJECT_ID}.{BQ_GOLD_DATASET}.mart_revenue_summary",
 )
 
 ONTOLOGY_PATH = BASE_DIR / "ontology.yaml"

@@ -1,18 +1,28 @@
-version: 1.0.0
+version: 2.0.0
 layer: consumption
-source_view: semantic-demo-519320.semantic_demo.v_sales_enriched
+source_view: semantic-demo-519320.semantic_gold.mart_revenue_summary
 metrics:
-  total_net_revenue:
-    description: "Total sale_price excluding Cancelled and Returned orders."
-    sql_expr: "ROUND(SUM(CASE WHEN order_status NOT IN ('Cancelled', 'Returned') THEN sale_price ELSE 0 END), 2)"
-    allowed_dimensions: [product_category, product_brand, order_status]
+  total_gross_revenue:
+    description: "Total gross revenue (sum of sale_price) from the Gold revenue summary mart."
+    sql_expr: "ROUND(SUM(gross_revenue), 2)"
+    allowed_dimensions: [category, brand, country, order_date]
 
-  avg_fulfillment_hours:
-    description: "Average hours from created_at to shipped_at for Shipped or Complete orders."
-    sql_expr: "ROUND(AVG(CASE WHEN order_status IN ('Shipped', 'Complete') THEN TIMESTAMP_DIFF(shipped_at, created_at, SECOND) / 3600.0 END), 2)"
-    allowed_dimensions: [product_category, product_brand, order_status]
+  total_gross_margin:
+    description: "Total gross margin dollars from the Gold revenue summary mart."
+    sql_expr: "ROUND(SUM(gross_margin), 2)"
+    allowed_dimensions: [category, brand, country, order_date]
 
-  product_profit_margin_pct:
-    description: "Gross profit margin percentage: ((sale_price - product_cost) / sale_price) * 100."
-    sql_expr: "ROUND((SUM(sale_price - product_cost) / NULLIF(SUM(sale_price), 0)) * 100, 2)"
-    allowed_dimensions: [product_category, product_brand, order_status]
+  gross_margin_pct:
+    description: "Gross profit margin percentage: (SUM(gross_margin) / SUM(gross_revenue)) * 100."
+    sql_expr: "ROUND((SUM(gross_margin) / NULLIF(SUM(gross_revenue), 0)) * 100, 2)"
+    allowed_dimensions: [category, brand, country, order_date]
+
+  total_orders:
+    description: "Total distinct orders."
+    sql_expr: "SUM(total_orders)"
+    allowed_dimensions: [category, brand, country, order_date]
+
+  return_rate_pct:
+    description: "Percentage of orders returned or linked to a return ticket: (SUM(returned_orders) / SUM(total_orders)) * 100."
+    sql_expr: "ROUND((SUM(returned_orders) / NULLIF(SUM(total_orders), 0)) * 100, 2)"
+    allowed_dimensions: [category, brand, country, order_date]

@@ -27,5 +27,5 @@ def run_demo(prompt: str) -> str:
 
 
 if __name__ == "__main__":
-    question = "Compare net revenue and profit margin across product categories and brands."
+    question = "Compare gross revenue, gross margin percentage, and return rate across product categories and brands."
     print(run_demo(question))
