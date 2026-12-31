@@ -17,7 +17,7 @@ A vendor-agnostic, governed semantic layer built on **Google Cloud BigQuery** an
 
 ## Solution Architecture (Google Cloud Well-Architected)
 
-![Governed Semantic Layer Architecture](EXACT_PATH_HERE)
+![Governed Semantic Layer Architecture](docs/images/Semantic Architect.png)
 
 > See [`docs/architecture.md`](docs/architecture.md) for Mermaid diagrams and [`docs/adr/`](docs/adr/) for Architecture Decision Records.
 
