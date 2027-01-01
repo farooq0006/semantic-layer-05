@@ -113,5 +113,104 @@ config {
 4. To add a new source later, declare the table in `dataform/definitions/` and register its business entity and lineage in [`../../ontology.yaml`](../../ontology.yaml) (Component 03).
 
 ---
+---
+
+### 6. Step-by-Step Implementation (Build It From Scratch)
+
+#### Step 1: Set Project & Region in Cloud Shell
+Configure your GCP project (`semantic-demo-519320`) and confirm access to the public e-commerce dataset in the `US` multi-region:
+
+```bash
+gcloud config set project semantic-demo-519320
+bq ls bigquery-public-data:thelook_ecommerce
+```
+
+#### Step 2: Create the Medallion BigQuery Datasets
+Create the three BigQuery datasets in the `US` multi-region (matching `bigquery-public-data.thelook_ecommerce`):
+
+```bash
+bq --location=US mk --dataset semantic-demo-519320:semantic_bronze
+bq --location=US mk --dataset semantic-demo-519320:semantic_silver
+bq --location=US mk --dataset semantic-demo-519320:semantic_gold
+```
+
+#### Step 3: Declare the Public Sources in Dataform (Zero Duplicate Storage)
+Inside `dataform/definitions/sources/`, create one `.sqlx` declaration file per source table so Dataform reads `thelook_ecommerce` in place rather than copying CSVs or duplicating storage:
+
+* `dataform/definitions/sources/orders.sqlx`
+  ```sqlx
+  config {
+    type: "declaration",
+    database: "bigquery-public-data",
+    schema: "thelook_ecommerce",
+    name: "orders"
+  }
+  ```
+* `dataform/definitions/sources/order_items.sqlx`
+  ```sqlx
+  config {
+    type: "declaration",
+    database: "bigquery-public-data",
+    schema: "thelook_ecommerce",
+    name: "order_items"
+  }
+  ```
+* `dataform/definitions/sources/users.sqlx`
+  ```sqlx
+  config {
+    type: "declaration",
+    database: "bigquery-public-data",
+    schema: "thelook_ecommerce",
+    name: "users"
+  }
+  ```
+* `dataform/definitions/sources/products.sqlx`
+  ```sqlx
+  config {
+    type: "declaration",
+    database: "bigquery-public-data",
+    schema: "thelook_ecommerce",
+    name: "products"
+  }
+  ```
+* `dataform/definitions/sources/events.sqlx`
+  ```sqlx
+  config {
+    type: "declaration",
+    database: "bigquery-public-data",
+    schema: "thelook_ecommerce",
+    name: "events"
+  }
+  ```
+
+#### Step 4: Provision the Support Tickets Table (`raw_return_tickets`)
+Create the landing table for ticketed return records with the expected columns (`ticket_id`, `order_id`, `product_id`, `return_date`, `status`):
+
+```bash
+bq query --use_legacy_sql=false '
+CREATE TABLE IF NOT EXISTS `semantic-demo-519320.semantic_bronze.raw_return_tickets` (
+  ticket_id STRING,
+  order_id INT64,
+  product_id INT64,
+  return_date DATE,
+  status STRING
+);
+'
+```
+*(In the medallion flow, `raw_return_tickets` feeds directly into the Silver conformed layer rather than through a separate `stg_*` staging view.)*
+
+#### Step 5: Verify Datasets, Source Declarations & Sample Rows
+Confirm the datasets exist and inspect sample data:
+
+```bash
+bq ls semantic-demo-519320:
+bq ls semantic_bronze
+bq query --use_legacy_sql=false '
+SELECT * FROM `bigquery-public-data.thelook_ecommerce.orders` LIMIT 5
+'
+```
+
+#### Step 6: Validate in GitHub Actions CI
+Push your `dataform/definitions/sources/*.sqlx` files to GitHub. The `.github/workflows/ci.yml` workflow compiles the Dataform SQLX project on **Node.js 24** to verify that all source declarations resolve cleanly before downstream Bronze, Silver, and Gold models run.
 
 **Next Stage →** [Component 02: Medallion Pipeline (Dataform & BigQuery)](../02-medallion-pipeline-dataform/README.md)
