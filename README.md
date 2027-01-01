@@ -14,158 +14,96 @@
 
 ---
 
-## Solution Architecture (Google Cloud Well-Architected)
+## System Overview
+
+`semantic-layer-05` pairs a **Google BigQuery + Dataform medallion pipeline** (project `semantic-demo-519320`, `US` multi-region) with **Git-versioned YAML contracts** and a **FastMCP Python control plane** so AI agents and downstream consumers query governed metrics rather than raw warehouse tables or unverified text-to-SQL.
+
+By isolating raw sources from LLM prompts and enforcing allow-lists in Python before any BigQuery job runs, the platform eliminates metric drift, unauthorized joins, and unlogged tool execution.
 
 <p align="center">
   <img src="docs/images/semantic-architect.png" alt="Governed Semantic Layer Architecture" width="100%" />
 </p>
 
-> Deep dive: [`docs/architecture.md`](docs/architecture.md) (BigQuery/Dataform Mermaid & layers) · [`docs/cross-cloud-architecture.md`](docs/cross-cloud-architecture.md) (Snowflake & AWS portability) · [`docs/adr/`](docs/adr/) (Architecture Decision Records)
+> **Deep-Dive Documentation:** [`docs/architecture.md`](docs/architecture.md) · [`docs/lld.md`](docs/lld.md) · [`docs/c4-model.md`](docs/c4-model.md) · [`docs/cross-cloud-architecture.md`](docs/cross-cloud-architecture.md) · [`docs/adr/`](docs/adr/) · [`docs/demo-output.md`](docs/demo-output.md)
 
 ---
 
-### Architecture Walkthrough (Steps 1–8)
+## Architecture & Governance Flow
 
-| Step | Component | Details & Key Files |
+```mermaid
+flowchart LR
+    subgraph SRC["Sources"]
+        E_PUB["bigquery-public-data.<br/>thelook_ecommerce"]
+        TKT["semantic_bronze.<br/>raw_return_tickets"]
+    end
+
+    subgraph BQ["BigQuery · Dataform (US)"]
+        BRZ["Bronze<br/>(semantic_bronze)"]
+        SLV["Silver<br/>(semantic_silver)"]
+        GLD["Gold<br/>mart_revenue_summary"]
+        AUD["Gold Audit Sink<br/>agent_audit_log"]
+    end
+
+    subgraph GOV["YAML Contracts (Git)"]
+        ONT["ontology.yaml<br/>(v1.0.0)"]
+        MET["consumption_metrics.yaml<br/>(v2.0.0)"]
+    end
+
+    subgraph MCP["FastMCP Control Plane"]
+        O_TOOL["ontology_tools.py<br/>(Discovery)"]
+        M_TOOL["metric_tools.py<br/>(Allow-List SQL)"]
+    end
+
+    E_PUB --> BRZ --> SLV --> GLD
+    TKT --> SLV
+    ONT --> O_TOOL
+    MET --> M_TOOL
+    M_TOOL -->|"Governed queries only"| GLD
+    O_TOOL & M_TOOL -->|"WRITE_APPEND / JSONL fallback"| AUD
+```
+
+* **Data Pipeline:** Public e-commerce tables (`thelook_ecommerce`) are declared in place (zero duplicate ETL) and transformed alongside `semantic_bronze.raw_return_tickets` through Bronze, Silver, and Gold (`semantic_gold.mart_revenue_summary`).
+* **Contract Governance:** `ontology.yaml` (`v1.0.0`) models domains, ownership, grain, and source lineage for discovery via `ontology_tools.py`, while `consumption_metrics.yaml` (`v2.0.0`) binds approved metric SQL and dimensions to `metric_tools.py`.
+* **Observability:** Tool invocations, latency, status, and errors are appended non-blockingly to `semantic_gold.agent_audit_log` (with local `.audit_fallback.jsonl` fallback when offline).
+
+---
+
+## Component Directory
+
+Detailed schemas, SQLX inventories, diagrams, and runnable build/verification commands live inside each component README:
+
+| Component | Focus | Guide |
 | :--- | :--- | :--- |
-| **1** | **ERP / CRM Tables** | Structured & semi-structured e-commerce source tables from `bigquery-public-data.thelook_ecommerce` (`orders`, `order_items`, `users`, `products`, `events`). |
-| **2** | **Support Tickets** | Raw customer return ticket records (`raw_return_tickets`) feeding into the conformed pipeline layer. |
-| **3** | **Lane 1 — Dataform Bronze (Staging Views)** | Standardizes raw source schemas and data types in `semantic_bronze` (`stg_orders`, `stg_order_items`, `stg_products`, `stg_users`, `stg_events`). |
-| **4** | **Lane 2 — Dataform Silver (Conformed Layer)** | Builds conformed dimensions and facts in `semantic_silver` (`dim_users`, `dim_products`, `fct_orders`, `fct_order_items`, `fct_web_events`). |
-| **5** | **Lane 3 — Dataform Gold (Serving & Audit)** | Pre-aggregates serving marts (`mart_revenue_summary` for daily revenue/margin/orders/returns, `mart_customer_funnel`) and manages the persistent `agent_audit_log` (`type: "operations"`, `CREATE TABLE IF NOT EXISTS`). |
-| **6a** | **Lane 4 — FastMCP Server** | Control plane entrypoint and environment-driven warehouse configuration (`mcp_server.py`, `config.py`). |
-| **6b** | **Semantic Tools** | Exposes domain/lineage discovery (`ontology_tools.py`), semantic context (`context_tools.py`), and allow-listed metric SQL execution (`metric_tools.py`). |
-| **6c** | **Audit Logger** | Non-blocking batch loader (`audit_logger.py`) that writes `WRITE_APPEND` records to `agent_audit_log`, falling back to `.audit_fallback.jsonl` if BigQuery is unavailable. |
-| **7** | **Lane 5 — Gemini Agent** | End-to-end AI consumption layer (`test_agent.py`) running `gemini-3.5-flash-lite` via `chat.send_message()` with Automatic Function Calling (AFC). |
-| **8** | **GitHub Actions CI/CD** | Contract-as-code governance validating `ontology.yaml` and `consumption_metrics.yaml` (PyYAML) and compiling Dataform SQLX on Node.js 24 via `.github/workflows/ci.yml`. |
+| **01 · Sources & Ingestion** | Source boundary (`thelook_ecommerce` declarations + `raw_return_tickets`) and dataset provisioning | [components/01-sources-and-ingestion/README.md](components/01-sources-and-ingestion/README.md) |
+| **02 · Medallion Pipeline (Dataform)** | Bronze, Silver, and Gold SQLX models, **medallion pipeline lineage table**, and GCP Dataform Compiled Graph guide | [components/02-medallion-pipeline-dataform/README.md](components/02-medallion-pipeline-dataform/README.md) |
+| **03 · Semantics & Contracts** | `ontology.yaml` (`v1.0.0`) and `consumption_metrics.yaml` (`v2.0.0`) design guides, **contract & business-to-technical lineage**, and column alignment checks | [components/03-semantics-and-contracts/README.md](components/03-semantics-and-contracts/README.md) |
+| **04 · FastMCP Control Plane** | `mcp_server.py`, `config.py`, `ontology_tools.py`, `context_tools.py`, `metric_tools.py`, and non-blocking `audit_logger.py` | [components/04-fastmcp-control-plane/README.md](components/04-fastmcp-control-plane/README.md) |
+| **05 · Consumption UI & CI/CD** | Gradio 6.0 `app.py`, Gemini `test_agent.py` (AFC), `tests/test_contracts.py`, and `.github/workflows/ci.yml` (Node.js 24) | [components/05-consumption-ui-and-cicd/README.md](components/05-consumption-ui-and-cicd/README.md) |
 
 ---
 
-## Why Governed Semantics? (BI to AI)
+## Governance & Verification
 
-Letting LLMs write raw text-to-SQL directly against warehouse tables creates three enterprise risks:
-- **Metric Drift:** Agents calculate "revenue" or "gross margin" with inconsistent formulas.
-- **Unapproved Joins & Scan Cost:** Risk of hallucinated joins or arbitrary raw-table scans.
-- **Audit Blindness:** No structured, immutable record of tool calls, results, or latency.
-
-`semantic-layer-05` routes agent queries through a deterministic **FastMCP control plane** that executes only allow-listed metrics bound to Dataform-curated Gold marts (`semantic_gold.mart_revenue_summary`), logging every call asynchronously to `semantic_gold.agent_audit_log`.
-
----
-
-## Data Sources
-
-| Source Type | Source Dataset / Table | Key Entities |
-| :--- | :--- | :--- |
-| **ERP / Order Core** *(Structured)* | `bigquery-public-data.thelook_ecommerce` | `orders`, `order_items` |
-| **CRM / Catalog** *(Structured)* | `bigquery-public-data.thelook_ecommerce` | `users`, `products` |
-| **Web Telemetry** *(Semi-Structured)* | `bigquery-public-data.thelook_ecommerce` | `events` |
-| **Support Tickets** *(Raw)* | `semantic_bronze.raw_return_tickets` | Customer return ticket records |
+* **Approved Metrics (`consumption_metrics.yaml` v2.0.0):** 5 allow-listed metrics (`total_gross_revenue`, `total_gross_margin`, `gross_margin_pct`, `total_orders`, `return_rate_pct`) executed exclusively against `semantic_gold.mart_revenue_summary`.
+* **Allowed Dimensions:** `category`, `brand`, `country`, `order_date` (all other metrics or dimensions raise `ValueError` before any BigQuery call is made).
+* **Automated CI (`.github/workflows/ci.yml`):** Validates all `*.yaml` files with **PyYAML**, runs `pytest -v tests/test_contracts.py` on Python 3.12 (including mocked zero-BQ-call guardrail tests), and compiles Dataform SQLX on **Node.js 24** (`@dataform/cli@3.4.0`).
+* **Local Quick Check:**
+  ```bash
+  pip install -r requirements.txt pytest
+  python3 -m pytest -v tests/test_contracts.py
+  npx --yes @dataform/cli@3.4.0 compile --project-dir=dataform
+  ```
+* **GCP Billing & Live Graph Note:** Project `semantic-demo-519320` currently runs without an active billing account. Repository documentation, static Mermaid diagrams, and GitHub Actions CI validation serve as the primary reference until billing and BigQuery Dataform Git linking (`main` branch) are enabled.
 
 ---
 
-## Medallion Pipeline (`semantic-demo-519320`, US)
+## Documentation Map
 
-Managed and compiled with **Dataform** (`dataform/definitions/`):
-
-| Layer | Dataset | Objects |
-| :--- | :--- | :--- |
-| **Bronze** | `semantic_bronze` | `stg_orders`, `stg_order_items`, `stg_products`, `stg_users`, `stg_events`, `raw_return_tickets` |
-| **Silver** | `semantic_silver` | `dim_users`, `dim_products`, `fct_orders`, `fct_order_items`, `fct_web_events` |
-| **Gold** | `semantic_gold` | `mart_revenue_summary` *(active serving target)*, `mart_customer_funnel`, `agent_audit_log` *(`type: "operations"`, `CREATE TABLE IF NOT EXISTS`)* |
-
----
-
-## Governed Metrics (`consumption_metrics.yaml` v2.0.0)
-
-All agent queries target `semantic-demo-519320.semantic_gold.mart_revenue_summary` with allowed dimensions: `category`, `brand`, `country`, `order_date`.
-
-| Metric | Formula / Definition |
+| Document | Contents |
 | :--- | :--- |
-| `total_gross_revenue` | `ROUND(SUM(gross_revenue), 2)` — Sum of `sale_price` |
-| `total_gross_margin` | `ROUND(SUM(gross_margin), 2)` — Sum of gross margin dollars |
-| `gross_margin_pct` | `ROUND((SUM(gross_margin) / NULLIF(SUM(gross_revenue), 0)) * 100, 2)` |
-| `total_orders` | `SUM(total_orders)` — Distinct orders |
-| `return_rate_pct` | `ROUND((SUM(returned_orders) / NULLIF(SUM(total_orders), 0)) * 100, 2)` |
-
----
-
-## Control Plane, AI Client & CI/CD
-
-| Component | Files | Responsibility |
-| :--- | :--- | :--- |
-| **FastMCP Server** | `mcp_server.py`, `config.py` | Entrypoint and `WAREHOUSE_TARGET` switching (`bigquery`, `snowflake`, `aws`) |
-| **Semantic Tools** | `ontology_tools.py`, `context_tools.py`, `metric_tools.py` | Domain/lineage discovery, semantic context, and allow-listed SQL execution |
-| **AI Consumption** | `test_agent.py`, `app.py` | `gemini-3.5-flash-lite` via `client.chats.create(...).send_message(...)` with AFC |
-| **Observability** | `audit_logger.py` | Non-blocking `load_table_from_json()` (`WRITE_APPEND`) with `.audit_fallback.jsonl` fallback |
-| **CI/CD** | `.github/workflows/ci.yml` | PyYAML contract validation + Dataform compile on Node.js 24 (`@dataform/cli@3.4.0`) |
-
----
-
-## Repository Structure
-
-```text
-semantic-layer-05/
-├── README.md                          # Executive brief, architecture, proof, quickstart
-├── .github/workflows/ci.yml           # PyYAML contract check + Node 24 Dataform compile
-├── ontology.yaml                      # Entities, domains, and lineage contract
-├── consumption_metrics.yaml           # v2.0.0 approved metrics -> mart_revenue_summary
-├── config.py                          # Environment & warehouse target configuration
-├── mcp_server.py                      # FastMCP server entrypoint
-├── ontology_tools.py                  # Domain & lineage discovery tools
-├── context_tools.py                   # Semantic context & audit sink metadata tools
-├── metric_tools.py                    # Deterministic allow-listed SQL execution
-├── audit_logger.py                    # Non-blocking BQ batch load + .audit_fallback.jsonl
-├── test_agent.py                      # End-to-end Gemini chat AFC demo
-├── app.py                             # Application entrypoint
-├── dataform/                          # Bronze / Silver / Gold SQLX definitions
-└── docs/
-    ├── images/
-    │   └── semantic-architect.png     # 5-lane Well-Architected diagram (2K)
-    ├── architecture.md                # Mermaid architecture views & layer breakdown
-    └── adr/                           # Architecture Decision Records (ADR-001 to 003)
-```
-
----
-
-## Live Audit Evidence (Verified Execution)
-
-| Event Timestamp (UTC) | Tool Name | Status | Latency (ms) |
-| :--- | :--- | :--- | :--- |
-| `2026-12-31 17:40:48` | `query_governed_metric` | `SUCCESS` | `1315` |
-| `2026-12-31 17:40:44` | `query_governed_metric` | `SUCCESS` | `1329` |
-| `2026-12-31 17:40:41` | `query_governed_metric` | `SUCCESS` | `1288` |
-| `2026-12-31 17:40:37` | `query_governed_metric` | `SUCCESS` | `1691` |
-| `2026-12-31 17:40:23` | `list_approved_metrics` | `SUCCESS` | `0` |
-
----
-
-
-> Live Q&A transcript & matching audit log: [`docs/demo-output.md`](docs/demo-output.md)
-
-## Quickstart
-
-### 1. Materialize Dataform Models
-```bash
-cd dataform
-npx --yes @dataform/cli@3.4.0 init-creds   # location: US, auth: ADC, project: <PROJECT_ID>
-npx --yes @dataform/cli@3.4.0 compile
-npx --yes @dataform/cli@3.4.0 run
-```
-
-### 2. Run the Governed AI Agent
-```bash
-cd ..
-source .venv/bin/activate
-export GEMINI_API_KEY="YOUR_API_KEY"
-python3 test_agent.py
-```
-
-### 3. Verify Audit Logs
-```bash
-bq query --use_legacy_sql=false '
-SELECT event_timestamp, tool_name, status, latency_ms
-FROM `semantic-demo-519320.semantic_gold.agent_audit_log`
-ORDER BY event_timestamp DESC
-LIMIT 10
-'
-```
+| [`docs/architecture.md`](docs/architecture.md) | End-to-end architecture, interactive Mermaid diagram, and request lifecycle |
+| [`docs/lld.md`](docs/lld.md) | Low-level sequence diagram, function contracts, audit schema, and error matrix |
+| [`docs/c4-model.md`](docs/c4-model.md) | C4 Levels 1–4 (System Context through Code references) |
+| [`docs/cross-cloud-architecture.md`](docs/cross-cloud-architecture.md) | Portability mapping for Snowflake and AWS (S3 / Glue / Iceberg / Athena) |
+| [`docs/adr/`](docs/adr/) | Architecture Decision Records (ADR-001 through ADR-003) |
+| [`docs/demo-output.md`](docs/demo-output.md) | Captured live agent Q&A transcript and matching BigQuery audit log evidence |
