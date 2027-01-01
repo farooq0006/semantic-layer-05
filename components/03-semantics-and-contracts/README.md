@@ -102,6 +102,118 @@ flowchart LR
 
 ---
 
+## Architect & Developer Guide: Designing & Developing `ontology.yaml`
+
+### 1. Modeling Domains, Ownership, Grain, and Medallion Lineage
+[`ontology.yaml`](../../ontology.yaml) is the semantic map served to agents and engineers via [`ontology_tools.py`](../../ontology_tools.py) (`load_ontology()` → `list_domains_and_tables()`). It is intentionally decoupled from SQL execution so discovery remains safe and fast:
+
+* **Domains (`sources.<domain_key>`):** Group related tables by business boundary (`erp_order_core`, `crm_customer_catalog`, `web_clickstream_telemetry`, `unstructured_return_tickets`). This lets `list_domains_and_tables()` return structured context without scanning BigQuery `INFORMATION_SCHEMA`.
+* **Ownership (`owner`):** Every domain names a steward team (e.g., `ERP Engineering Team`, `Customer Support & QA Team`) so schema changes and data-quality incidents route to the right reviewers in PRs.
+* **Grain (`grain`):** Declares the uniqueness key of each table (`order_id`, `id`, `ticket_id`). Documenting grain prevents accidental fan-out joins in Silver/Gold SQLX models.
+* **Source Reference & Lineage (`source_ref`):** Anchors every logical table to its physical BigQuery reference (`bigquery-public-data.thelook_ecommerce.*` for declared public sources, `semantic_bronze.raw_return_tickets` for landed support tickets), tracing upstream origin into Bronze staging views, Silver conformed tables, and Gold serving marts.
+* **Runtime Discovery (`ontology_tools.py`):** `load_ontology()` reads `config.ONTOLOGY_PATH` with `yaml.safe_load()` (returning `{}` if missing). `list_domains_and_tables()` returns the full mapping and records latency and status (`SUCCESS`/`ERROR`) via `audit_logger.log_tool_call()`.
+
+### 2. How `raw_return_tickets` Relates to Return Metrics
+Unlike the five `thelook_ecommerce` tables (which flow through Bronze `stg_*` views), `raw_return_tickets` connects support narratives directly into the conformed layer and drives the governed `return_rate_pct` KPI:
+
+1. **Ontology Entry:** Registered under `unstructured_return_tickets` with `source_ref: "semantic_bronze.raw_return_tickets"`, `grain: ticket_id`, and columns `ticket_id`, `order_id`, `customer_feedback_text`, and `ticket_created_at`.
+2. **Silver Conformance (`fct_orders.sqlx`):** Bypasses a `stg_*` view and left-joins directly onto `stg_orders` by `order_id`, deduplicating to the latest ticket (`ARRAY_AGG(customer_feedback_text ORDER BY ticket_created_at DESC LIMIT 1)`), setting `has_return_ticket` (`BOOLEAN`) and `return_ticket_feedback` (`STRING`).
+3. **Gold Aggregation (`mart_revenue_summary.sqlx`):** Counts distinct orders where `o.status = 'Returned' OR o.has_return_ticket` as `returned_orders`.
+4. **Governed Metric (`consumption_metrics.yaml`):** `return_rate_pct` divides `SUM(returned_orders)` by `NULLIF(SUM(total_orders), 0)` so return-ticket signals automatically flow into executive KPIs without exposing verbatim customer feedback text to raw ad-hoc queries.
+
+### 3. Exact Fields & Steps for Adding or Updating Ontology Entries in a PR
+Each table entry under `sources.<domain_key>.tables` must include:
+
+```yaml
+sources:
+  <domain_key>:
+    description: "<Business boundary description>"
+    owner: "<Owning team name>"
+    tables:
+      - name: <logical_table_name>
+        source_ref: "<project_or_dataset.schema.table>"
+        grain: <primary_key_column>
+        description: "<Table purpose and lifecycle>"
+        columns:
+          - name: <column_name>
+            type: <INTEGER | STRING | FLOAT | TIMESTAMP>
+            description: "<Column meaning and FK/nullable notes>"
+```
+
+**PR Workflow:**
+1. Confirm the physical source or Dataform declaration exists under `dataform/definitions/semantic_bronze/` (Component 01/02).
+2. Add or update the domain/table block in [`ontology.yaml`](../../ontology.yaml) with accurate `owner`, `source_ref`, `grain`, and `columns`.
+3. Bump `version` at the top of `ontology.yaml` if making breaking renames or adding a new domain.
+4. Run `python3 -m pytest -v tests/test_contracts.py` locally and verify YAML parsing passes in [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml).
+5. Open a PR for review by the domain `owner` listed in the file.
+
+---
+
+## Architect & Developer Guide: Designing & Developing `consumption_metrics.yaml` (`v2.0.0`)
+
+### 1. Why Execution Is Restricted to `mart_revenue_summary` & 4 Allowed Dimensions
+* **Single Governed Serving Target (`mart_revenue_summary`):** Binding `source_view: semantic-demo-519320.semantic_gold.mart_revenue_summary` ensures every metric is computed over pre-joined, pre-aggregated Silver/Gold facts (`fct_orders`, `fct_order_items`, `dim_products`, `dim_users`). AI agents can never query raw `thelook_ecommerce` tables, `raw_return_tickets`, or Silver PII fields (`email`, `first_name`, `last_name`).
+* **Strict Dimension Allow-List (`category`, `brand`, `country`, `order_date`):** Restricting `group_by` to the exact 4 conformed dimensions in `mart_revenue_summary` prevents SQL injection, blocks non-existent or high-cardinality free-text groupings, guarantees consistent rollups across all 5 metrics, and matches the `COALESCE` defaults defined in `mart_revenue_summary.sqlx` (`'Uncategorized'`, `'Unbranded'`, `'Unknown'`).
+
+### 2. Divide-by-Zero Protection with `NULLIF`
+Ratio KPIs use `NULLIF(..., 0)` so zero-revenue or zero-order slices return `NULL` instead of crashing the BigQuery job with a division-by-zero error:
+
+* **`gross_margin_pct`:** `ROUND((SUM(gross_margin) / NULLIF(SUM(gross_revenue), 0)) * 100, 2)`
+* **`return_rate_pct`:** `ROUND((SUM(returned_orders) / NULLIF(SUM(total_orders), 0)) * 100, 2)`
+
+Developers adding any new percentage, rate, or ratio metric must wrap the denominator in `NULLIF(<expr>, 0)`.
+
+### 3. Sample Metric Entry
+Follow this exact structure when proposing a new governed metric under `metrics:` in [`consumption_metrics.yaml`](../../consumption_metrics.yaml):
+
+```yaml
+  average_order_value:
+    description: "Average gross revenue per distinct order: SUM(gross_revenue) / SUM(total_orders)."
+    sql_expr: "ROUND(SUM(gross_revenue) / NULLIF(SUM(total_orders), 0), 2)"
+    allowed_dimensions: [category, brand, country, order_date]
+```
+
+*(Note: `average_order_value` is shown as an illustrative template only; the active `v2.0.0` contract contains exactly 5 approved metrics.)*
+
+### 4. Runtime Loading & Fail-Fast Enforcement (`metric_tools.py`)
+At module import time, [`metric_tools.py`](../../metric_tools.py) executes:
+* `_load_metrics_catalog()` reads `config.METRICS_PATH` (`consumption_metrics.yaml`) and extracts `data.get("metrics", {})` into the in-memory `CATALOG` dictionary.
+* When `query_governed_metric(metric_name, group_by, limit=10)` is called:
+  1. Checks `if metric_name not in CATALOG:` → raises `ValueError(f"Unapproved metric: {metric_name}")`.
+  2. Checks `if group_by not in spec["allowed_dimensions"]:` → raises `ValueError(f"Dimension '{group_by}' is not allowed for {metric_name}")`.
+  3. Only **after** both checks pass does it clamp `limit` (`max(1, min(int(limit), 100))`), build the SQL against `config.SOURCE_TABLE`, and call `_get_bq_client().query(sql).result()`.
+  4. On rejection, `audit_logger.log_tool_call()` logs `status="ERROR"` with the exception message, and **zero BigQuery calls** are executed (verified by the mocked `_get_bq_client` tests in [`tests/test_contracts.py`](../../tests/test_contracts.py)).
+
+### 5. Verify Column Alignment Between `consumption_metrics.yaml` and `mart_revenue_summary`
+Run this check before opening a PR to confirm every `allowed_dimensions` value and column referenced inside `sql_expr` exists in [`dataform/definitions/gold/mart_revenue_summary.sqlx`](../../dataform/definitions/gold/mart_revenue_summary.sqlx):
+
+```bash
+python3 -c "
+import re, yaml
+from pathlib import Path
+
+cfg = yaml.safe_load(Path('consumption_metrics.yaml').read_text(encoding='utf-8'))
+sqlx = Path('dataform/definitions/gold/mart_revenue_summary.sqlx').read_text(encoding='utf-8')
+
+# Extract documented output columns from the Dataform config { columns: { ... } } block
+col_block = re.search(r'columns:\s*\{(.*?)\}', sqlx, re.S)
+mart_cols = set(re.findall(r'^\s*([a-z_]+)\s*:', col_block.group(1), re.M))
+sql_keywords = {'ROUND', 'SUM', 'NULLIF', 'COUNT', 'AVG', 'MIN', 'MAX', 'IF', 'COALESCE'}
+
+for name, spec in cfg['metrics'].items():
+    bad_dims = set(spec['allowed_dimensions']) - mart_cols
+    expr_ids = set(re.findall(r'\b([a-z_][a-z0-9_]*)\b', spec['sql_expr'])) - sql_keywords
+    bad_cols = expr_ids - mart_cols
+    assert not bad_dims, f'{name}: unaligned dimensions {bad_dims}'
+    assert not bad_cols, f'{name}: unaligned sql_expr columns {bad_cols}'
+    print(f'OK: {name} -> dims={sorted(spec[\"allowed_dimensions\"])}, cols={sorted(expr_ids)}')
+"
+```
+
+*(When connected to BigQuery, you can also verify the materialized schema directly via `bq show --schema --format=prettyjson semantic-demo-519320:semantic_gold.mart_revenue_summary`.)*
+
+---
+
 ## Step-by-Step Build & Verification
 
 ### 1. Validate YAML Syntax Locally (Matches CI)
