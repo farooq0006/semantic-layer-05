@@ -63,6 +63,48 @@ flowchart LR
 
 ---
 
+## End-to-End Walkthrough: Source -> YAML -> Tool Call
+
+In plain English, **neither [`ontology.yaml`](../../ontology.yaml) nor [`consumption_metrics.yaml`](../../consumption_metrics.yaml) queries BigQuery directly.** Dataform builds and refreshes the physical Bronze, Silver, and Gold tables (Component 02), while these two YAML files act as static, Git-versioned contracts read by the FastMCP Python layer at runtime:
+
+* **[`ontology_tools.py`](../../ontology_tools.py) (Metadata Discovery):** Reads `ontology.yaml` via `load_ontology()` and exposes `list_domains_and_tables()` so agents and engineers can inspect domains, owners, grain, and `source_ref` lineage **without touching raw tables or scanning `INFORMATION_SCHEMA`**.
+* **[`metric_tools.py`](../../metric_tools.py) (Governed Execution):** Loads `consumption_metrics.yaml` into the in-memory `CATALOG` dictionary and enforces the metric and dimension allow-list inside `query_governed_metric()` against `semantic_gold.mart_revenue_summary` **before** any BigQuery client call is made.
+* **[`audit_logger.py`](../../audit_logger.py) (Observability):** Records every tool call (both discovery and execution) with latency, status (`SUCCESS`/`ERROR`), and any error message to `semantic_gold.agent_audit_log` (or `.audit_fallback.jsonl` when offline).
+
+### Business-to-Technical Traceability (Enterprise Lineage View)
+
+```mermaid
+flowchart LR
+    subgraph RET["return_rate_pct Lineage"]
+        direction LR
+        R_YAML["return_rate_pct<br/>(consumption_metrics.yaml)"]
+        R_TOOL["metric_tools.py<br/>query_governed_metric()"]
+        R_GOLD["semantic_gold.mart_revenue_summary<br/>(returned_orders / total_orders)"]
+        R_SLV["semantic_silver.fct_orders<br/>(has_return_ticket)"]
+        R_BRZ["semantic_bronze.raw_return_tickets<br/>+ stg_orders (ontology.yaml)"]
+        R_YAML --> R_TOOL --> R_GOLD --> R_SLV --> R_BRZ
+    end
+
+    subgraph MAR["gross_margin_pct Lineage"]
+        direction LR
+        M_YAML["gross_margin_pct<br/>(consumption_metrics.yaml)"]
+        M_TOOL["metric_tools.py<br/>query_governed_metric()"]
+        M_GOLD["semantic_gold.mart_revenue_summary<br/>(gross_margin / gross_revenue)"]
+        M_SLV["semantic_silver.fct_order_items"]
+        M_BRZ["semantic_bronze.stg_order_items<br/>+ dim_products"]
+        M_YAML --> M_TOOL --> M_GOLD --> M_SLV --> M_BRZ
+    end
+```
+
+### Discovery vs. Execution Comparison
+
+| Tool Module | Reads Contract | Exposed Function | Touches BigQuery? | Purpose |
+| :--- | :--- | :--- | :--- | :--- |
+| **`ontology_tools.py` (Discovery)** | `ontology.yaml` | `list_domains_and_tables()` | **No** (static YAML read; logs to audit sink) | Discovers business domains, owners, grain, and `source_ref` lineage without scanning `INFORMATION_SCHEMA` or raw tables. |
+| **`metric_tools.py` (Execution)** | `consumption_metrics.yaml` | `list_approved_metrics()`, `query_governed_metric()` | **Yes** — only after allow-list validation against `semantic_gold.mart_revenue_summary` | Lists approved KPIs and executes deterministic, allow-listed aggregations with fail-fast `ValueError` checks. |
+
+---
+
 ## Low-Level Design (LLD)
 
 ### 1. Ontology Inventory (`ontology.yaml` v1.0.0)
