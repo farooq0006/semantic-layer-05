@@ -81,6 +81,34 @@ flowchart LR
 | **Silver** | `semantic_silver` | Tables (`dim_*`, `fct_*`) | Conforms master dimensions and facts; enriches orders with return tickets (`has_return_ticket`, `return_ticket_feedback`) and computes item-level `gross_margin`. |
 | **Gold** | `semantic_gold` | Tables (`mart_*`) + Operations (`agent_audit_log`) | Serves pre-aggregated business marts and preserves immutable observability logs across pipeline re-runs. |
 
+### Pipeline Console View (Medallion Lineage Table)
+
+| Layer | Object | Type | Upstream Inputs | Key Transform / Role |
+| :--- | :--- | :--- | :--- | :--- |
+| **Source** | `thelook_ecommerce.orders` | `declaration` | `bigquery-public-data.thelook_ecommerce` | Declared in place (zero duplicate ETL) for order headers. |
+| **Source** | `thelook_ecommerce.order_items` | `declaration` | `bigquery-public-data.thelook_ecommerce` | Declared in place for order line-item transactions. |
+| **Source** | `thelook_ecommerce.users` | `declaration` | `bigquery-public-data.thelook_ecommerce` | Declared in place for customer profile master records. |
+| **Source** | `thelook_ecommerce.products` | `declaration` | `bigquery-public-data.thelook_ecommerce` | Declared in place for product catalog and wholesale cost. |
+| **Source** | `thelook_ecommerce.inventory_items` | `declaration` | `bigquery-public-data.thelook_ecommerce` | Declared in place for physical inventory/cost reference. |
+| **Source** | `thelook_ecommerce.events` | `declaration` | `bigquery-public-data.thelook_ecommerce` | Declared in place for web clickstream telemetry. |
+| **Bronze** | `semantic_bronze.raw_return_tickets` | `table` | Unstructured support ticket feed | Lands verbatim return ticket narratives; bypasses `stg_*` and feeds directly into Silver `fct_orders`. |
+| **Bronze** | `semantic_bronze.stg_orders` | `view` | `thelook_ecommerce.orders` | Staging view standardizing column names and types (no joins/KPI logic). |
+| **Bronze** | `semantic_bronze.stg_order_items` | `view` | `thelook_ecommerce.order_items` | Staging view standardizing line-item fields and types. |
+| **Bronze** | `semantic_bronze.stg_products` | `view` | `thelook_ecommerce.products` | Staging view standardizing product catalog attributes and cost. |
+| **Bronze** | `semantic_bronze.stg_users` | `view` | `thelook_ecommerce.users` | Staging view standardizing customer profile fields. |
+| **Bronze** | `semantic_bronze.stg_events` | `view` | `thelook_ecommerce.events` | Staging view standardizing clickstream event telemetry. |
+| **Silver** | `semantic_silver.dim_users` | `table` | `semantic_bronze.stg_users` | Deduplicates by `id` (`ROW_NUMBER()` ordered by `email`) into conformed customer dimension. |
+| **Silver** | `semantic_silver.dim_products` | `table` | `semantic_bronze.stg_products` | Deduplicates by `id` (`ROW_NUMBER()` ordered by `name`) into conformed product dimension. |
+| **Silver** | `semantic_silver.fct_orders` | `table` | `semantic_bronze.stg_orders`, `semantic_bronze.raw_return_tickets` | Left-joins latest ticket per `order_id` (`ARRAY_AGG`), adding `has_return_ticket` and `return_ticket_feedback`. |
+| **Silver** | `semantic_silver.fct_order_items` | `table` | `semantic_bronze.stg_order_items`, `semantic_silver.dim_products` | Left-joins product cost and computes `gross_margin = sale_price - p.cost`. |
+| **Silver** | `semantic_silver.fct_web_events` | `table` | `semantic_bronze.stg_events` | Conformed clickstream telemetry fact table keyed by `event_id`. |
+| **Gold** | `semantic_gold.mart_revenue_summary` *(active governed target)* | `table` | `fct_orders`, `fct_order_items`, `dim_products`, `dim_users` | Daily rollup by `(order_date, category, brand, country)` with `COALESCE` defaults, revenue, margin, and `returned_orders`. |
+| **Gold** | `semantic_gold.mart_customer_funnel` | `table` | `fct_web_events`, `dim_users` | Daily clickstream rollup by `(event_date, country, event_type)` for sessions and unique users. |
+| **Gold** | `semantic_gold.agent_audit_log` | `operations` | FastMCP (`audit_logger.py`) | `CREATE TABLE IF NOT EXISTS` (partitioned by `DATE(event_timestamp)`, clustered by `tool_name, status`) for persistent observability. |
+
+### Visualizing the Compiled Graph in GCP Dataform
+To inspect the live interactive **Compiled Graph** in Google Cloud Console, link `farooq0006/semantic-layer-05` to a Dataform repository in GCP project `semantic-demo-519320` (`US` multi-region) via **BigQuery → Dataform → Settings → Connect with Git** (targeting the `main` branch, once billing and Git secret setup are in place). GitHub remains the source of truth for the `.sqlx` files and renders the static Mermaid diagram and lineage table above.
+
 ---
 
 ## Low-Level Design (LLD)
@@ -88,27 +116,27 @@ flowchart LR
 ### 1. Dataform Model Inventory
 
 #### Bronze (`dataform/definitions/semantic_bronze/`)
-* **Source declarations (`type: "declaration"`):** `src_orders.sqlx`, `src_order_items.sqlx`, `src_users.sqlx`, `src_products.sqlx`, `src_inventory_items.sqlx`, `src_events.sqlx`
-* **Staging views:** `stg_orders.sqlx`, `stg_order_items.sqlx`, `stg_products.sqlx`, `stg_users.sqlx`, `stg_events.sqlx`
-* **Raw support ticket landing table (`type: "table"`):** `raw_return_tickets.sqlx` (`ticket_id`, `order_id`, `customer_feedback_text`, `ticket_created_at`)
+* **Source declarations (`type: "declaration"`):** [`src_orders.sqlx`](../../dataform/definitions/semantic_bronze/src_orders.sqlx), [`src_order_items.sqlx`](../../dataform/definitions/semantic_bronze/src_order_items.sqlx), [`src_users.sqlx`](../../dataform/definitions/semantic_bronze/src_users.sqlx), [`src_products.sqlx`](../../dataform/definitions/semantic_bronze/src_products.sqlx), [`src_inventory_items.sqlx`](../../dataform/definitions/semantic_bronze/src_inventory_items.sqlx), [`src_events.sqlx`](../../dataform/definitions/semantic_bronze/src_events.sqlx)
+* **Staging views:** [`stg_orders.sqlx`](../../dataform/definitions/semantic_bronze/stg_orders.sqlx), [`stg_order_items.sqlx`](../../dataform/definitions/semantic_bronze/stg_order_items.sqlx), [`stg_products.sqlx`](../../dataform/definitions/semantic_bronze/stg_products.sqlx), [`stg_users.sqlx`](../../dataform/definitions/semantic_bronze/stg_users.sqlx), [`stg_events.sqlx`](../../dataform/definitions/semantic_bronze/stg_events.sqlx)
+* **Raw support ticket landing table (`type: "table"`):** [`raw_return_tickets.sqlx`](../../dataform/definitions/semantic_bronze/raw_return_tickets.sqlx) (`ticket_id`, `order_id`, `customer_feedback_text`, `ticket_created_at`)
 
 #### Silver (`dataform/definitions/semantic_silver/`)
 
 | Model | Grain / Key | Key Logic & Upstream References |
 | :--- | :--- | :--- |
-| `dim_users.sqlx` | `user_id` | Conformed customer dimension from `stg_users`. |
-| `dim_products.sqlx` | `product_id` | Conformed product dimension from `stg_products` (provides `cost`, `category`, `brand`). |
-| `fct_orders.sqlx` | `order_id` | Left joins `stg_orders` with deduplicated `raw_return_tickets` (latest ticket per `order_id` via `ARRAY_AGG`), adding `has_return_ticket` and `return_ticket_feedback`. |
-| `fct_order_items.sqlx` | `order_item_id` | Left joins `stg_order_items` with `dim_products`, computing `gross_margin = sale_price - p.cost`. |
-| `fct_web_events.sqlx` | Event stream | Conformed clickstream facts from `stg_events`. |
+| [`dim_users.sqlx`](../../dataform/definitions/semantic_silver/dim_users.sqlx) | `user_id` | Conformed customer dimension from `stg_users`. |
+| [`dim_products.sqlx`](../../dataform/definitions/semantic_silver/dim_products.sqlx) | `product_id` | Conformed product dimension from `stg_products` (provides `cost`, `category`, `brand`). |
+| [`fct_orders.sqlx`](../../dataform/definitions/semantic_silver/fct_orders.sqlx) | `order_id` | Left joins `stg_orders` with deduplicated `raw_return_tickets` (latest ticket per `order_id` via `ARRAY_AGG`), adding `has_return_ticket` and `return_ticket_feedback`. |
+| [`fct_order_items.sqlx`](../../dataform/definitions/semantic_silver/fct_order_items.sqlx) | `order_item_id` | Left joins `stg_order_items` with `dim_products`, computing `gross_margin = sale_price - p.cost`. |
+| [`fct_web_events.sqlx`](../../dataform/definitions/semantic_silver/fct_web_events.sqlx) | Event stream | Conformed clickstream facts from `stg_events`. |
 
 #### Gold (`dataform/definitions/gold/`)
 
 | Model | Type | Grain / Partitioning | Key Columns |
 | :--- | :--- | :--- | :--- |
-| `mart_revenue_summary.sqlx` *(active governed target)* | `table` | `(order_date, category, brand, country)` | `order_date`, `category`, `brand`, `country`, `total_orders`, `total_items`, `gross_revenue`, `gross_margin`, `returned_orders` |
-| `mart_customer_funnel.sqlx` | `table` | `(event_date, country, event_type)` | `event_date`, `country`, `event_type`, `total_events`, `unique_sessions`, `unique_users` |
-| `agent_audit_log.sqlx` | `operations` (`hasOutput: true`) | Partitioned by `DATE(event_timestamp)`, clustered by `tool_name, status` | `event_id`, `event_timestamp`, `tool_name`, `request_payload`, `status`, `latency_ms`, `prompt_tokens`, `completion_tokens`, `estimated_cost_usd`, `error_message` |
+| [`mart_revenue_summary.sqlx`](../../dataform/definitions/gold/mart_revenue_summary.sqlx) *(active governed target)* | `table` | `(order_date, category, brand, country)` | `order_date`, `category`, `brand`, `country`, `total_orders`, `total_items`, `gross_revenue`, `gross_margin`, `returned_orders` |
+| [`mart_customer_funnel.sqlx`](../../dataform/definitions/gold/mart_customer_funnel.sqlx) | `table` | `(event_date, country, event_type)` | `event_date`, `country`, `event_type`, `total_events`, `unique_sessions`, `unique_users` |
+| [`agent_audit_log.sqlx`](../../dataform/definitions/gold/agent_audit_log.sqlx) | `operations` (`hasOutput: true`) | Partitioned by `DATE(event_timestamp)`, clustered by `tool_name, status` | `event_id`, `event_timestamp`, `tool_name`, `request_payload`, `status`, `latency_ms`, `prompt_tokens`, `completion_tokens`, `estimated_cost_usd`, `error_message` |
 
 ### 2. Key Design Decisions
 * **Zero Duplicate ETL:** Source declarations point directly to `bigquery-public-data.thelook_ecommerce` in the `US` multi-region.
